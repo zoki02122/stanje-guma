@@ -370,6 +370,25 @@
   .prof-star{position:absolute;left:10px;top:10px;width:30px;height:30px;border-radius:50%;background:rgba(0,0,0,.6);color:#FFD54A;display:flex;align-items:center;justify-content:center;font-size:17px;line-height:1;pointer-events:none;z-index:2;}
   .sw-arrow{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:1;transform-origin:50% 50%;will-change:transform;}
   .sw-arrow.zm-anim{transition:transform .22s ease;}
+  /* v23 Označi (uzor Arhiva v357) */
+  .mk-screen{position:fixed;inset:0;z-index:58;background:#000;display:flex;flex-direction:column;color:#fff;touch-action:none;user-select:none;}
+  html body.mk-open #confirmBackdrop{z-index:59;} html body.mk-open #confirmSheet{z-index:60;}   /* iznad Označi (jače od body.vw-open niže) */
+  .mk-head{flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:calc(12px + env(safe-area-inset-top,0px)) 14px 10px;}
+  .mk-head b{font-size:17px;}
+  .mk-ur{display:flex;gap:8px;}
+  .mk-u{width:42px;height:42px;border-radius:50%;border:1px solid #555;background:transparent;color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer;}
+  .mk-u:disabled{opacity:.3;}
+  .mk-stage{flex:1;min-height:0;position:relative;overflow:hidden;touch-action:none;}
+  .mk-stage canvas{position:absolute;display:block;}
+  .mk-knob{position:absolute;width:30px;height:30px;margin:-15px 0 0 -15px;border-radius:50%;background:rgba(255,255,255,.3);border:2.5px dashed #fff;pointer-events:none;box-shadow:0 0 0 1px rgba(0,0,0,.4);}
+  .mk-mid{flex:none;display:flex;justify-content:center;padding:10px 16px 0;min-height:60px;}
+  .mk-vh{visibility:hidden;}
+  .mk-hint{flex:none;color:#aaa;font-size:12.5px;line-height:1.35;text-align:center;padding:8px 18px 4px;height:calc(2.7em + 12px);overflow:hidden;}   /* stalna visina: promena uputstva ne menja veličinu slike (uvećanje se ne poništava) */
+  .mk-bar{flex:none;display:flex;gap:8px;padding:10px 12px calc(16px + env(safe-area-inset-bottom));}
+  .mk-b{flex:1;display:flex;flex-direction:column;align-items:center;gap:4px;padding:8px 2px;border-radius:14px;border:1.5px solid #333;background:#111;color:#ddd;font:inherit;font-size:13px;font-weight:700;cursor:pointer;}
+  .mk-b.mk-tool.on{border-color:#E53935;background:#2a1212;color:#fff;}
+  .mk-b.mk-ok{background:var(--ai-line);border-color:var(--ai-line);color:#fff;}
+  .mk-b.mk-ok.dim{opacity:.4;}
   .vw-btns{display:flex;gap:10px;justify-content:center;}
   .vw-prof{height:50px;padding:0 16px;border-radius:999px;border:none;background:var(--act-bg);color:var(--on-act);font-weight:700;font-size:15px;font-family:inherit;cursor:pointer;}
   .vw-prof:disabled{opacity:.45;}
@@ -1982,16 +2001,15 @@ function openViewer(i){
   const el = document.createElement('div'); el.className = 'vw-screen'; el.id = 'vwScreen';
   document.body.appendChild(el); document.body.classList.add('vw-open');
   renderViewer();
-  vwCloseFn = ()=>{ const x = document.getElementById('vwScreen'); if(x) x.remove(); document.body.classList.remove('vw-open'); vwCloseFn = null; vwMk = null; vwMkFn = null; };
+  vwCloseFn = ()=>{ const x = document.getElementById('vwScreen'); if(x) x.remove(); document.body.classList.remove('vw-open'); vwCloseFn = null; };
   pushOverlay(vwCloseFn);
 }
 function renderViewer(){
   const el = document.getElementById('vwScreen'); if(!el || !formPics.length) return;
-  if(vwMk) return renderMark(el);
   el.innerHTML = '<div class="vw-top"><button class="cam-btn" onclick="closeViewer()" aria-label="Nazad">‹</button><b id="vwCnt"></b><button class="cam-btn vw-del" onclick="viewerDelete()" aria-label="Obriši sliku">🗑</button></div>'+
     '<div class="vw-img">'+stripHtml(formPics, 'contain', formStrel)+'</div>'+
     '<div class="vw-bot"><div class="vw-btns"><button class="vw-prof" id="vwProf" onclick="viewerSetProfile()"></button>'+
-    '<button class="vw-prof vw-arr" id="vwArr" onclick="markOpen()">📍 Strelica</button></div>'+
+    '<button class="vw-prof vw-arr" id="vwArr" onclick="markOpen()">✏️ Označi</button></div>'+
     '<div class="vw-hint">'+(formPics.length>1 ? '‹ prevuci › · ' : '')+'dva prsta: uvećaj · dodir na sliku = nazad</div></div>';
   makeStrip(el.querySelector('.sw-strip'), { idx:vwIdx, zoom:true, onIdx:(i)=>{ vwIdx = i; viewerBar(); }, onTap:closeViewer });
   viewerBar();
@@ -2030,100 +2048,257 @@ function viewerSetProfile(){
   renderViewer(); renderPics(); urSched('g', 30);
   picsCommit('Profilna slika je sačuvana.', 'Profilna slika je izabrana — sačuvaće se kad sačuvaš gumu.');
 }
-/* režim označavanja — Otkaži · Dodirni predmet · Sačuvaj; dodir = vrh strelice, prevlačenje kružića na repu = okret; „nazad“ = Otkaži */
-let vwMk = null, vwMkFn = null;
-function markOpen(){
-  if(!formPics.length || vwMk) return;
-  const cur = (formStrel||[])[vwIdx] || null;
-  vwMk = { idx: vwIdx, s: cur ? Object.assign({}, cur) : null, orig: JSON.stringify(cur) };
-  vwMkFn = ()=>{ vwMk = null; vwMkFn = null; renderViewer(); };
-  pushOverlay(vwMkFn);
-  renderViewer();
+/* ---------- v23 OZNAČI (Zoran 2.12.: „po uzoru na Arhivu označavanje slika“ = Arhiva v357–359) ----------
+   U pregledu slike „✏️ Označi“ → ekran: alati Strelica · Krug · Marker, više oznaka po slici; dodir na oznaku je izabere →
+   prevlačenje pomera, kružić okreće / menja veličinu, „Ukloni oznaku“; ↶ ↷; dva prsta uvećavaju (do 5×), dvostruki dodir 2,5× ↔ 1×.
+   Oznaka (kao Arhiva): {t:'a'|'k'|'m', x, y (deo širine/visine), dx, dy (deo kraće stranice)}.
+   RAZLIKA od Arhive (Zoran odlučuje u predlogu): oznake se čuvaju UZ sliku (guma.strelice[i] = {r: širina/visina, m:[oznake]}),
+   slika ostaje netaknuta i oznake se menjaju kad god; stara strelica v10 {x,y,a,r} se pretvara u jednu oznaku 'a'. */
+const MK_RED = '#E53935', MK_YEL = '#FFE14D';
+/* marker: Arhiva ga crta „multiply“ (za papir); na crnoj gumi bi se jedva video → providno žut (45 %), vidi se i na gumi */
+const MK_YEL_A = 0.45;
+function mkFromOld(s){
+  if(!s) return null;
+  if(Array.isArray(s.m)) return s.m.length ? s : null;
+  const r = s.r || 0.75, len = r < 1 ? 0.2 : 0.2 * r, a = (s.a || 0) * Math.PI / 180;   /* v10: dužina = 1/5 širine */
+  return { r, m:[{ t:'a', x:s.x, y:s.y, dx:Math.cos(a) * len, dy:Math.sin(a) * len }] };
 }
-function markCancel(){ if(vwMkFn) closeOverlay(vwMkFn); }
-function markChanged(){ return !!vwMk && JSON.stringify(vwMk.s) !== vwMk.orig; }
-function renderMark(el){
-  const s = vwMk.s;
-  el.innerHTML = '<div class="vw-top"><button class="vw-mk-x" onclick="markCancel()">Otkaži</button><b>Dodirni mesto</b>'+
-    '<button class="vw-prof vw-mk-save'+(markChanged()?'':' dim')+'" id="vwMkSave" onclick="markSave()">Sačuvaj</button></div>'+
-    '<div class="vw-img" id="vwMkImg">'+stripHtml([formPics[vwMk.idx]], 'contain', [s], true)+'<div class="vw-mk-pad" id="vwMkPad"></div></div>'+
-    '<div class="vw-bot"><button class="vw-prof vw-mk-rm" onclick="markRemove()"'+(s ? '' : ' style="visibility:hidden"')+'>Ukloni strelicu</button>'+   /* mesto uvek zauzeto: slika se ne pomera */
-    '<div class="vw-hint">dodir = vrh strelice · prevuci kružić da okreneš</div></div>';
-  markWire(document.getElementById('vwMkPad'));
-}
-function markRedraw(){
-  const sl = document.querySelector('#vwMkImg .sw-slide'); if(!sl) return;
-  const old = sl.querySelector('.sw-arrow'); if(old) old.remove();
-  if(vwMk.s) sl.insertAdjacentHTML('beforeend', arrowSvg(vwMk.s, 'contain', true));
-  const b = document.getElementById('vwMkSave'); if(b) b.classList.toggle('dim', !markChanged());
-}
-/* prikazana slika (contain) unutar polja: px ↔ deo slike */
-function markBox(){
-  const box = document.getElementById('vwMkImg'), im = box && box.querySelector('img'); if(!box || !im) return null;
-  const R = box.getBoundingClientRect(), nw = im.naturalWidth || 3, nh = im.naturalHeight || 4, k = Math.min(R.width/nw, R.height/nh);
-  const w = nw*k, h = nh*k; return { x: R.left + (R.width-w)/2, y: R.top + (R.height-h)/2, w, h, r: nw/nh };
-}
-function markWire(pad){
-  if(!pad) return;
-  let g = null;
-  pad.addEventListener('touchstart', (e)=>{
-    const t = e.touches[0], b = markBox(); if(!t || !b || e.touches.length > 1){ g = null; return; }
-    g = { x: t.clientX, y: t.clientY, m: 'tap' };
-    if(vwMk.s){
-      const tipX = b.x + vwMk.s.x*b.w, tipY = b.y + vwMk.s.y*b.h, a = vwMk.s.a*Math.PI/180;
-      const ex = tipX + Math.cos(a)*b.w/5, ey = tipY + Math.sin(a)*b.w/5;
-      if(Math.hypot(t.clientX-ex, t.clientY-ey) < 38) g = { m: 'rot', tipX, tipY };
+function strelOf(it, n){ const a = (it && Array.isArray(it.strelice)) ? it.strelice.slice(0, n).map(mkFromOld) : []; while(a.length < n) a.push(null); return a; }
+/* oznake preko slike (SVG, isti izgled kao na ekranu Označi; marker ispod linija) */
+function arrowSvg(s, fit){
+  s = mkFromOld(s); if(!s) return '';
+  const W = 1000, H = Math.round(W / (s.r || 0.75)), U = Math.min(W, H), lw = Math.max(2.5, U * 0.012), f = v=>Math.round(v * 10) / 10;
+  const pa = 'viewBox="0 0 '+W+' '+H+'" preserveAspectRatio="xMidYMid '+(fit === 'cover' ? 'slice' : 'meet')+'"';
+  let yel = '', red = '';
+  s.m.forEach(m=>{
+    const cx = m.x * W, cy = m.y * H, ex = m.dx * U, ey = m.dy * U;
+    if(m.t === 'm') yel += '<rect x="'+f(cx - Math.abs(ex))+'" y="'+f(cy - Math.abs(ey))+'" width="'+f(2 * Math.abs(ex))+'" height="'+f(2 * Math.abs(ey))+'" fill="'+MK_YEL+'" fill-opacity="'+MK_YEL_A+'"/>';
+    else if(m.t === 'k') red += '<ellipse cx="'+f(cx)+'" cy="'+f(cy)+'" rx="'+f(Math.max(1, Math.abs(ex)))+'" ry="'+f(Math.max(1, Math.abs(ey)))+'" fill="none" stroke="'+MK_RED+'" stroke-width="'+f(lw)+'"/>';
+    else{
+      const len = Math.hypot(ex, ey) || 1, ux = ex / len, uy = ey / len, hl = Math.min(len * 0.6, lw * 3.6), hw = hl * 0.62;
+      const bx = cx + ux * hl * 0.9, by = cy + uy * hl * 0.9;
+      red += '<line x1="'+f(cx + ex)+'" y1="'+f(cy + ey)+'" x2="'+f(bx)+'" y2="'+f(by)+'" stroke="'+MK_RED+'" stroke-width="'+f(lw)+'"/>'+
+        '<polygon points="'+f(cx)+','+f(cy)+' '+f(cx + ux * hl - uy * hw)+','+f(cy + uy * hl + ux * hw)+' '+f(cx + ux * hl + uy * hw)+','+f(cy + uy * hl - ux * hw)+'" fill="'+MK_RED+'" stroke="'+MK_RED+'" stroke-width="'+f(lw * 0.5)+'"/>';
     }
-  }, {passive:true});
-  pad.addEventListener('touchmove', (e)=>{
-    const t = e.touches[0]; if(!g || !t) return;
-    if(g.m === 'rot'){
-      if(Math.hypot(t.clientX-g.tipX, t.clientY-g.tipY) < 8) return;
-      vwMk.s.a = Math.round(Math.atan2(t.clientY-g.tipY, t.clientX-g.tipX)*180/Math.PI); markRedraw();
-    } else if(Math.hypot(t.clientX-g.x, t.clientY-g.y) > 12) g.m = 'none';
-  }, {passive:true});
-  pad.addEventListener('touchend', (e)=>{
-    const gg = g; g = null; if(!gg) return; e.preventDefault();
-    if(gg.m !== 'tap') return;
-    const b = markBox(); if(!b) return;
-    const cl = (v)=>Math.max(0, Math.min(1, v)), x = Math.round(cl((gg.x-b.x)/b.w)*1000)/1000, y = Math.round(cl((gg.y-b.y)/b.h)*1000)/1000;
-    if(vwMk.s){ vwMk.s.x = x; vwMk.s.y = y; markRedraw(); return; }
-    const dx = (0.5-x)*b.w, dy = (0.5-y)*b.h;   /* rep ka sredini slike */
-    const a = Math.hypot(dx, dy) < 4 ? 135 : Math.round(Math.atan2(dy, dx)*180/Math.PI);
-    vwMk.s = { x, y, a, r: Math.round(b.r*1000)/1000 };
-    renderViewer();
   });
-  pad.addEventListener('touchcancel', ()=>{ g = null; });
+  return (yel ? '<svg class="sw-arrow" '+pa+'>'+yel+'</svg>' : '')+
+         (red ? '<svg class="sw-arrow" '+pa+'><g stroke-linecap="round" stroke-linejoin="round">'+red+'</g></svg>' : '');
 }
-function markRemove(){ if(!vwMk) return; vwMk.s = null; renderViewer(); }
-function markSave(){
-  if(!vwMk || !markChanged()) return;
-  const idx = vwMk.idx, s = vwMk.s;
+/* ekran Označi — crtanje i pokreti (uzor Arhiva mkDraw/mkWire); oznake se crtaju istim kodom kao u Arhivi (mkPaint) */
+let _mk = null;
+function mkPaint(ctx, W, H, marks){
+  const U = Math.min(W, H), lw = Math.max(2.5, U * 0.012);
+  const order = marks.filter(m=>m.t === 'm').concat(marks.filter(m=>m.t !== 'm'));
+  order.forEach(m=>{
+    const cx = m.x * W, cy = m.y * H, ex = m.dx * U, ey = m.dy * U;
+    ctx.save();
+    if(m.t === 'm'){ ctx.globalAlpha = MK_YEL_A; ctx.fillStyle = MK_YEL; ctx.fillRect(cx - Math.abs(ex), cy - Math.abs(ey), 2 * Math.abs(ex), 2 * Math.abs(ey)); }
+    else if(m.t === 'k'){ ctx.strokeStyle = MK_RED; ctx.lineWidth = lw; ctx.beginPath(); ctx.ellipse(cx, cy, Math.max(1, Math.abs(ex)), Math.max(1, Math.abs(ey)), 0, 0, Math.PI * 2); ctx.stroke(); }
+    else{
+      const len = Math.hypot(ex, ey) || 1, ux = ex / len, uy = ey / len, hl = Math.min(len * 0.6, lw * 3.6), hw = hl * 0.62;
+      const bx = cx + ux * hl * 0.9, by = cy + uy * hl * 0.9;
+      ctx.strokeStyle = MK_RED; ctx.fillStyle = MK_RED; ctx.lineWidth = lw; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+      ctx.beginPath(); ctx.moveTo(cx + ex, cy + ey); ctx.lineTo(bx, by); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + ux * hl - uy * hw, cy + uy * hl + ux * hw); ctx.lineTo(cx + ux * hl + uy * hw, cy + uy * hl - ux * hw);
+      ctx.closePath(); ctx.fill(); ctx.lineWidth = lw * 0.5; ctx.stroke();
+    }
+    ctx.restore();
+  });
+}
+const MK_SVG = {
+  und:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>',
+  red:'<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 14l5-5-5-5"/><path d="M20 9H9a5 5 0 0 0 0 10h3"/></svg>',
+  a:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19L18 6"/><path d="M18 6h-7M18 6v7"/></svg>',
+  k:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="12" rx="9" ry="6.5"/></svg>',
+  m:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h6"/><path d="M8 16l-2-2 9-9 4 4-9 9z"/><path d="M13 7l4 4"/></svg>',
+  ok:'<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>'
+};
+async function markOpen(){
+  if(!formPics.length || _mk) return;
+  const idx = vwIdx;
+  let im; try{ im = await loadImg(formPics[idx]); }catch(e){ showToast('Greška: slika ne može da se otvori za označavanje.'); return; }
+  const cur = strelOf({strelice:formStrel}, formPics.length)[idx];
+  const marks = cur ? JSON.parse(JSON.stringify(cur.m)) : [];
+  _mk = { idx, im, r: Math.round(im.naturalWidth / im.naturalHeight * 1000) / 1000, marks, orig: JSON.stringify(marks), sel:-1, tool:'a', undo:[], redo:[], box:null, z:null, discard:false };
+  const el = document.createElement('div'); el.className = 'mk-screen'; el.id = 'mkScr';
+  el.innerHTML = '<div class="mk-head"><button type="button" class="vw-mk-x" id="mkCancel">Otkaži</button><b>Označi</b>'+
+    '<div class="mk-ur"><button type="button" class="mk-u" id="mkUndo" aria-label="Vrati" disabled>'+MK_SVG.und+'</button><button type="button" class="mk-u" id="mkRedo" aria-label="Ponovi" disabled>'+MK_SVG.red+'</button></div></div>'+
+    '<div class="mk-stage" id="mkStage"><canvas id="mkCv"></canvas><div class="mk-knob" id="mkKnob" hidden></div></div>'+
+    '<div class="mk-mid"><button type="button" class="vw-prof vw-mk-rm mk-vh" id="mkDel">Ukloni oznaku</button></div>'+
+    '<div class="mk-hint" id="mkHint"></div>'+
+    '<div class="mk-bar">'+[['a','Strelica'],['k','Krug'],['m','Marker']].map(([t,l])=>'<button type="button" class="mk-b mk-tool" data-t="'+t+'"><span class="mk-i">'+MK_SVG[t]+'</span>'+l+'</button>').join('')+
+    '<button type="button" class="mk-b mk-ok" id="mkSave"><span class="mk-i">'+MK_SVG.ok+'</span>Sačuvaj</button></div>';
+  document.body.appendChild(el); document.body.classList.add('mk-open');
+  el.querySelectorAll('.mk-tool').forEach(b=>b.onclick = ()=>{ if(!_mk) return; _mk.tool = b.dataset.t; _mk.sel = -1; mkUi(); mkDraw(); });
+  document.getElementById('mkDel').onclick = ()=>{ const m = _mk; if(!m || m.sel < 0) return; mkSnap(); m.marks.splice(m.sel, 1); m.sel = -1; mkUi(); mkDraw(); };
+  document.getElementById('mkUndo').onclick = ()=>mkRestore(_mk && _mk.undo, _mk && _mk.redo);
+  document.getElementById('mkRedo').onclick = ()=>mkRestore(_mk && _mk.redo, _mk && _mk.undo);
+  document.getElementById('mkCancel').onclick = ()=>closeOverlay(mkClose);
+  document.getElementById('mkSave').onclick = mkSave;
+  mkWire(document.getElementById('mkStage'));
+  pushOverlay(mkClose);
+  mkUi();
+  requestAnimationFrame(mkDraw);
+}
+function mkChanged(m){ return !!m && JSON.stringify(m.marks) !== m.orig; }
+/* Otkaži / Nazad: ako ima nesačuvanih izmena — pita; inače zatvara */
+function mkClose(){
+  const m = _mk;
+  if(m && mkChanged(m) && !m.discard && !m.saved){
+    pushOverlay(mkClose);
+    showConfirm({ title:'Odbaciti izmene oznaka?', message:'Izmene oznaka na ovoj slici neće biti sačuvane.', confirmLabel:'Odbaci', danger:true,
+      onConfirm:()=>{ if(_mk === m){ m.discard = true; closeOverlay(mkClose); } } });
+    return;
+  }
+  const el = document.getElementById('mkScr'); if(el) el.remove();
+  document.body.classList.remove('mk-open');
+  _mk = null;
+}
+function mkUi(){
+  const m = _mk; if(!m) return;
+  document.querySelectorAll('#mkScr .mk-tool').forEach(b=>b.classList.toggle('on', b.dataset.t === m.tool));
+  document.getElementById('mkUndo').disabled = !m.undo.length;
+  document.getElementById('mkRedo').disabled = !m.redo.length;
+  document.getElementById('mkDel').classList.toggle('mk-vh', m.sel < 0);
+  document.getElementById('mkSave').classList.toggle('dim', !mkChanged(m));
+  document.getElementById('mkHint').textContent = m.sel < 0 ? 'Izaberi alat dole, pa dodirni mesto na slici. Dva prsta uvećavaju.'
+                                                            : 'Prevuci oznaku da je pomeriš, a kružić da je okreneš ili promeniš veličinu.';
+}
+function mkImg(){ const b = _mk.box, z = _mk.z; return {x:z.tx, y:z.ty, w:b.W * z.s, h:b.H * z.s}; }
+function mkZoomClamp(){ const b = _mk.box, z = _mk.z; z.s = Math.max(1, Math.min(5, z.s)); z.tx = Math.min(0, Math.max(b.W - b.W * z.s, z.tx)); z.ty = Math.min(0, Math.max(b.H - b.H * z.s, z.ty)); }
+function mkDraw(){
+  const m = _mk; if(!m) return;
+  const st = document.getElementById('mkStage'), cv = document.getElementById('mkCv'); if(!st || !cv) return;
+  const sw = st.clientWidth, sh = st.clientHeight, M = 10, w = m.im.naturalWidth, h = m.im.naturalHeight;
+  const k = Math.min((sw - 2 * M) / w, (sh - 2 * M) / h);
+  const W = Math.max(1, Math.round(w * k)), H = Math.max(1, Math.round(h * k)), dpr = Math.min(2, window.devicePixelRatio || 1);
+  if(cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)){ cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+  cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  const x0 = Math.round((sw - W) / 2), y0 = Math.round((sh - H) / 2);
+  cv.style.left = x0 + 'px'; cv.style.top = y0 + 'px';
+  if(!m.z || !m.box || m.box.W !== W || m.box.H !== H) m.z = {s:1, tx:0, ty:0};
+  m.box = {x0, y0, W, H};
+  mkZoomClamp();
+  const I = mkImg(), ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, W, H);
+  ctx.save(); ctx.translate(I.x, I.y); ctx.drawImage(m.im, 0, 0, I.w, I.h); mkPaint(ctx, I.w, I.h, m.marks); ctx.restore();
+  const kn = document.getElementById('mkKnob'), s = m.marks[m.sel];
+  if(s){ const p = mkKnobPt(s), inside = p[0] >= 0 && p[1] >= 0 && p[0] <= W && p[1] <= H; kn.style.left = (x0 + p[0]) + 'px'; kn.style.top = (y0 + p[1]) + 'px'; kn.hidden = !inside; }
+  else kn.hidden = true;
+}
+function mkKnobPt(s){ const I = mkImg(), U = Math.min(I.w, I.h); return [I.x + s.x * I.w + s.dx * U, I.y + s.y * I.h + s.dy * U]; }
+function mkClampKnob(s){
+  const I = mkImg(), U = Math.min(I.w, I.h);
+  let kx = s.x * I.w + s.dx * U, ky = s.y * I.h + s.dy * U;
+  if(s.t !== 'a'){
+    if(kx > I.w || kx < 0){ const f = s.x * I.w - s.dx * U; if(f >= 0 && f <= I.w){ s.dx = -s.dx; kx = f; } }
+    if(ky > I.h || ky < 0){ const f = s.y * I.h - s.dy * U; if(f >= 0 && f <= I.h){ s.dy = -s.dy; ky = f; } }
+  }
+  kx = Math.max(4, Math.min(I.w - 4, kx)); ky = Math.max(4, Math.min(I.h - 4, ky));
+  s.dx = (kx - s.x * I.w) / U; s.dy = (ky - s.y * I.h) / U;
+}
+function mkHit(px, py){
+  const I = mkImg(), U = Math.min(I.w, I.h), tol = 22;
+  for(let i = _mk.marks.length - 1; i >= 0; i--){
+    const s = _mk.marks[i], cx = I.x + s.x * I.w, cy = I.y + s.y * I.h, ex = s.dx * U, ey = s.dy * U;
+    if(s.t === 'a'){ const L2 = ex * ex + ey * ey || 1, q = Math.max(0, Math.min(1, ((px - cx) * ex + (py - cy) * ey) / L2)); if(Math.hypot(px - cx - q * ex, py - cy - q * ey) <= tol) return i; }
+    else if(s.t === 'k'){ const rx = Math.abs(ex) + tol, ry = Math.abs(ey) + tol; if(((px - cx) / rx) ** 2 + ((py - cy) / ry) ** 2 <= 1) return i; }
+    else if(Math.abs(px - cx) <= Math.abs(ex) + 10 && Math.abs(py - cy) <= Math.abs(ey) + 10) return i;
+  }
+  return -1;
+}
+function mkSnap(){ _mk.undo.push(JSON.stringify(_mk.marks)); _mk.redo = []; }
+function mkRestore(from, to){
+  const m = _mk; if(!m || !from || !from.length) return;
+  to.push(JSON.stringify(m.marks)); m.marks = JSON.parse(from.pop()); m.sel = -1; mkUi(); mkDraw();
+}
+function mkNew(px, py){
+  const m = _mk, I = mkImg(), f = 1 / m.z.s;
+  const s = {t:m.tool, x:Math.max(0, Math.min(1, (px - I.x) / I.w)), y:Math.max(0, Math.min(1, (py - I.y) / I.h)), dx:0, dy:0};
+  if(s.t === 'a'){ let vx = m.box.W / 2 - px, vy = m.box.H / 2 - py; if(Math.hypot(vx, vy) < 4){ vx = -1; vy = 1; } const n = Math.hypot(vx, vy); s.dx = vx / n * 0.2 * f; s.dy = vy / n * 0.2 * f; }   /* rep ka sredini */
+  else if(s.t === 'k'){ s.dx = 0.16 * f; s.dy = 0.08 * f; }
+  else { s.dx = 0.2 * f; s.dy = 0.028 * f; }
+  mkSnap(); m.marks.push(s); m.sel = m.marks.length - 1; mkClampKnob(s);
+  return s;
+}
+function mkZoomAt(px, py, s){ const z = _mk.z, ix = (px - z.tx) / z.s, iy = (py - z.ty) / z.s; z.s = Math.max(1, Math.min(5, s)); z.tx = px - ix * z.s; z.ty = py - iy * z.s; mkZoomClamp(); }
+function mkWire(st){
+  const pts = new Map(); let g = null, pinch = null, lastTap = null;
+  const at = (e)=>{ const r = st.getBoundingClientRect(), b = _mk.box; return [e.clientX - r.left - b.x0, e.clientY - r.top - b.y0]; };
+  const two = ()=>{ const a = [...pts.values()]; return {d:Math.hypot(a[0][0] - a[1][0], a[0][1] - a[1][1]) || 1, x:(a[0][0] + a[1][0]) / 2, y:(a[0][1] + a[1][1]) / 2}; };
+  st.addEventListener('pointerdown', e=>{
+    if(!_mk || !_mk.box) return;
+    const p = at(e); pts.set(e.pointerId, p); try{ st.setPointerCapture(e.pointerId); }catch(er){}
+    const m = _mk;
+    if(pts.size >= 2){
+      if(g && g.moved && m.undo.length) m.marks = JSON.parse(m.undo.pop());
+      g = null; lastTap = null; const t2 = two(); pinch = {d0:t2.d, x0:t2.x, y0:t2.y, s0:m.z.s, tx0:m.z.tx, ty0:m.z.ty}; mkUi(); mkDraw(); return;
+    }
+    if(pinch) return;
+    const [px, py] = p, s = m.marks[m.sel]; g = null;
+    if(s){ const k = mkKnobPt(s); if(Math.hypot(px - k[0], py - k[1]) < 32) g = {mode:'knob', moved:false}; }
+    if(!g){
+      const i = mkHit(px, py);
+      if(i >= 0){ m.sel = i; const I = mkImg(), t0 = m.marks[i]; g = {mode:'move', moved:false, ox:px - (I.x + t0.x * I.w), oy:py - (I.y + t0.y * I.h)}; mkUi(); mkDraw(); }
+      else if(px >= 0 && py >= 0 && px <= m.box.W && py <= m.box.H) g = {mode:'new', x:px, y:py};
+    }
+    if(g){ g.sx = px; g.sy = py; g.t = Date.now(); }
+  });
+  st.addEventListener('pointermove', e=>{
+    if(!_mk || !pts.has(e.pointerId)) return;
+    const p = at(e); pts.set(e.pointerId, p); const m = _mk;
+    if(pinch){ if(pts.size < 2) return; const t2 = two(), s = Math.max(1, Math.min(5, pinch.s0 * t2.d / pinch.d0)), ix = (pinch.x0 - pinch.tx0) / pinch.s0, iy = (pinch.y0 - pinch.ty0) / pinch.s0;
+      m.z.s = s; m.z.tx = t2.x - ix * s; m.z.ty = t2.y - iy * s; mkZoomClamp(); mkDraw(); return; }
+    if(!g) return;
+    const [px, py] = p, I = mkImg(), U = Math.min(I.w, I.h), s = m.marks[m.sel];
+    if(Math.hypot(px - g.sx, py - g.sy) < 6 && !g.moved) return;
+    if(g.mode === 'new'){ if(m.z.s > 1){ g.mode = 'pan'; g.tx0 = m.z.tx; g.ty0 = m.z.ty; } else { g.mode = 'none'; return; } }
+    if(g.mode === 'pan'){ m.z.tx = g.tx0 + px - g.sx; m.z.ty = g.ty0 + py - g.sy; mkZoomClamp(); mkDraw(); return; }
+    if(g.mode === 'none' || !s) return;
+    if(!g.moved){ mkSnap(); g.moved = true; }
+    if(g.mode === 'knob'){
+      let dx = (px - (I.x + s.x * I.w)) / U, dy = (py - (I.y + s.y * I.h)) / U;
+      const mn = (s.t === 'a' ? 0.05 : 0.02) / m.z.s, mh = (s.t === 'm' ? 0.008 : 0.02) / m.z.s;
+      if(s.t === 'a'){ const L = Math.hypot(dx, dy); if(L < mn){ if(!L){ dx = -mn; dy = 0; } else { const f = mn / L; dx *= f; dy *= f; } } }
+      else { if(Math.abs(dx) < mn) dx = dx < 0 ? -mn : mn; if(Math.abs(dy) < mh) dy = dy < 0 ? -mh : mh; }
+      s.dx = dx; s.dy = dy;
+    } else { s.x = Math.max(0, Math.min(1, (px - g.ox - I.x) / I.w)); s.y = Math.max(0, Math.min(1, (py - g.oy - I.y) / I.h)); }
+    mkClampKnob(s); mkUi(); mkDraw();
+  });
+  const end = e=>{
+    pts.delete(e.pointerId);
+    if(!_mk){ g = null; pinch = null; return; }
+    if(pinch){ if(!pts.size) pinch = null; return; }
+    const gg = g; g = null; if(!gg) return;
+    const m = _mk, tap = !gg.moved && gg.mode !== 'pan' && gg.mode !== 'none' && Date.now() - gg.t < 400;
+    if(tap && lastTap && Date.now() - lastTap.t < 350 && Math.hypot(gg.sx - lastTap.x, gg.sy - lastTap.y) < 30){   /* dvostruki dodir: 1× ↔ 2,5× */
+      if(lastTap.made && m.marks[m.marks.length - 1] === lastTap.made){ m.marks.pop(); m.undo.pop(); m.sel = -1; }
+      if(m.z.s > 1) m.z = {s:1, tx:0, ty:0}; else mkZoomAt(gg.sx, gg.sy, 2.5);
+      lastTap = null; mkUi(); mkDraw(); return;
+    }
+    let made = null; if(gg.mode === 'new') made = mkNew(gg.x, gg.y);
+    lastTap = tap ? {t:Date.now(), x:gg.sx, y:gg.sy, made} : null;
+    mkUi(); mkDraw();
+  };
+  st.addEventListener('pointerup', end);
+  st.addEventListener('pointercancel', e=>{ pts.delete(e.pointerId); if(!pts.size){ g = null; pinch = null; } });
+}
+window.addEventListener('resize', ()=>{ if(_mk) mkDraw(); });
+function mkSave(){
+  const m = _mk; if(!m || !mkChanged(m)) return;
+  const r4 = v=>Math.round(v * 10000) / 10000;
+  const marks = m.marks.map(s=>({t:s.t, x:r4(s.x), y:r4(s.y), dx:r4(s.dx), dy:r4(s.dy)}));
   formStrel = strelOf({strelice:formStrel}, formPics.length);
-  formStrel[idx] = s;
-  closeOverlay(vwMkFn);   /* pregled se vraća sa strelicom */
-  renderPics(); urSched('g', 30);
-  picsCommit(s ? 'Strelica je sačuvana.' : 'Strelica je uklonjena.', 'Strelica je postavljena — sačuvaće se kad sačuvaš gumu.');
+  formStrel[m.idx] = marks.length ? { r:m.r, m:marks } : null;
+  m.saved = true;
+  closeOverlay(mkClose);
+  renderViewer(); renderPics(); urSched('g', 30);
+  picsCommit(marks.length ? 'Oznake su sačuvane.' : 'Oznake su uklonjene.', 'Oznake su postavljene — sačuvaće se kad sačuvaš gumu.');
 }
-function arrowGeo(s){
-  const W = 1000, H = Math.round(W/(s.r||0.75)), L = W/5, a = (s.a||0)*Math.PI/180, ux = Math.cos(a), uy = Math.sin(a);
-  const tx = s.x*W, ty = s.y*H; return { W, H, L, tx, ty, ex: tx+ux*L, ey: ty+uy*L, ux, uy };
-}
-function arrowSvg(s, fit, edit){
-  if(!s) return '';
-  const g = arrowGeo(s), hs = g.L*0.38, bx = g.tx+g.ux*hs, by = g.ty+g.uy*hs, nx = -g.uy*hs*0.62, ny = g.ux*hs*0.62, w = g.L*0.085, o = g.L*0.05;
-  const f = (v)=>Math.round(v*10)/10, head = f(g.tx)+','+f(g.ty)+' '+f(bx+nx)+','+f(by+ny)+' '+f(bx-nx)+','+f(by-ny);
-  const line = (c, sw)=>'<line x1="'+f(g.ex)+'" y1="'+f(g.ey)+'" x2="'+f(bx)+'" y2="'+f(by)+'" stroke="'+c+'" stroke-width="'+f(sw)+'"/>';
-  return '<svg class="sw-arrow" viewBox="0 0 '+g.W+' '+g.H+'" preserveAspectRatio="xMidYMid '+(fit==='cover'?'slice':'meet')+'"><g stroke-linecap="round" stroke-linejoin="round">'+
-    line('#fff', w+o*2)+'<polygon points="'+head+'" fill="#fff" stroke="#fff" stroke-width="'+f(o*2)+'"/>'+line('#FF1A1A', w)+'<polygon points="'+head+'" fill="#FF1A1A"/>'+
-    (edit ? '<circle cx="'+f(g.ex)+'" cy="'+f(g.ey)+'" r="'+f(g.L*0.17)+'" fill="rgba(255,255,255,.25)" stroke="#fff" stroke-width="'+f(g.L*0.03)+'" stroke-dasharray="'+f(g.L*0.06)+' '+f(g.L*0.045)+'"/>' : '')+
-    '</g></svg>';
-}
-function strelOf(it, n){ const a = (it && Array.isArray(it.strelice)) ? it.strelice.slice(0, n) : []; while(a.length < n) a.push(null); return a; }
 function stripHtml(arr, fit, strel, edit){
   return '<div class="sw-strip"><div class="sw-track">'+arr.map((u,i)=>'<div class="sw-slide">'+(i===0 && !edit && arr.length>1 ?'<span class="prof-star" title="Profilna slika">★</span>':'')+
     '<img src="'+u+'" draggable="false"'+(fit==='contain'?' style="width:100%;height:100%;object-fit:contain;display:block;user-select:none;-webkit-user-drag:none"':'')+'>'+
-    arrowSvg(strel && strel[i], fit, edit)+'</div>').join('')+'</div></div>';
+    arrowSvg(strel && strel[i], fit)+'</div>').join('')+'</div></div>';
 }
 function makeStrip(box, o){
   if(!box) return null;
@@ -2135,7 +2310,7 @@ function makeStrip(box, o){
   const place = (dx, anim)=>{ track.classList.toggle('anim', !!anim); track.style.transform = 'translate3d('+(-idx*W() + (dx||0))+'px,0,0)'; };
   const zApply = (anim)=>{ const im = img(); if(!im) return; im.classList.toggle('zm-anim', !!anim);
     im.style.transform = (z.s===1 && !z.r && !z.tx && !z.ty) ? '' : 'translate('+z.tx+'px,'+z.ty+'px) rotate('+z.r+'rad) scale('+z.s+')';
-    const ar = slides[idx].querySelector('.sw-arrow'); if(ar){ ar.classList.toggle('zm-anim', !!anim); ar.style.transform = im.style.transform; } };
+    slides[idx].querySelectorAll('.sw-arrow').forEach(ar=>{ ar.classList.toggle('zm-anim', !!anim); ar.style.transform = im.style.transform; }); };
   const zClamp = ()=>{ z.s = Math.max(1, Math.min(5, z.s)); if(z.s===1){ z.tx = 0; z.ty = 0; return; }
     const mx = (z.s-1)*box.clientWidth/2 + 40, my = (z.s-1)*box.clientHeight/2 + 40;
     z.tx = Math.max(-mx, Math.min(mx, z.tx)); z.ty = Math.max(-my, Math.min(my, z.ty)); };
@@ -3061,7 +3236,7 @@ let settingsCloseFn = null;   // nivo 1: ekran sa pločicama
 let settingsSubFn = null;     // nivo 2: otvoren pod-ekran
 const SETTINGS_BACK_SVG = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>';
 const NUM_ATTR = 'inputmode="numeric" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"';
-const APP_VERSION = 22;
+const APP_VERSION = 23;
 function daniRec(n){ return (n%10===1 && n%100!==11) ? 'dan' : 'dana'; }
 function settingsTile(icon, title, sub, onclick, extraClass){
   return '<button type="button" class="set-tile'+(extraClass?' '+extraClass:'')+'" onclick="'+onclick+'">'+
