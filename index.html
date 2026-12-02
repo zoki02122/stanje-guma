@@ -381,11 +381,20 @@
   .vw-mk-pad{position:absolute;inset:0;z-index:3;touch-action:none;}
   body.vw-open #confirmBackdrop{z-index:49;} body.vw-open #confirmSheet{z-index:50;}
   /* v12 (Zoran 24.11., pravilo za sve aplikacije, uzor Zakazivanje v49): potvrda iskače GORE, odmah ispod vidljivog zaglavlja (--pop-top) */
-  #confirmBackdrop,#saBackdrop,#excelChoiceBackdrop,#saleBackdrop{z-index:40;}
+  #confirmBackdrop,#saBackdrop,#excelChoiceBackdrop,#saleBackdrop,#aiSelBackdrop{z-index:40;}
   /* v12: svi mali iskačući prozori (potvrda, radnje prodaje, Excel izbor, prodaja) gore ispod zaglavlja; prozor gume preko celog ekrana odozgo */
-  #confirmSheet,#saSheet,#excelChoiceSheet,#saleSheet{top:var(--pop-top,80px);bottom:auto;left:12px;right:12px;max-width:616px;border-radius:22px;border:1px solid var(--line);z-index:41;
+  #confirmSheet,#saSheet,#excelChoiceSheet,#saleSheet,#aiSelSheet{top:var(--pop-top,80px);bottom:auto;left:12px;right:12px;max-width:616px;border-radius:22px;border:1px solid var(--line);z-index:41;
     transform:translateY(-12px);opacity:0;visibility:hidden;transition:transform .18s ease,opacity .18s ease,visibility 0s linear .18s;max-height:calc(100% - var(--pop-top,80px) - 16px);padding-bottom:20px;}
-  :is(#confirmSheet,#saSheet,#excelChoiceSheet,#saleSheet).open{transform:none;opacity:1;visibility:visible;transition:transform .18s ease,opacity .18s ease;}
+  :is(#confirmSheet,#saSheet,#excelChoiceSheet,#saleSheet,#aiSelSheet).open{transform:none;opacity:1;visibility:visible;transition:transform .18s ease,opacity .18s ease;}
+  /* v22: izbor slika za AI (kao hotel Zakazivanja v76) */
+  .ai-sel-g{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 18px;}
+  .ai-sel-t{position:relative;padding:0;border:3px solid transparent;border-radius:14px;overflow:hidden;aspect-ratio:1/1;background:var(--line);cursor:pointer;}
+  .ai-sel-t img{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none;}
+  .ai-sel-t:not(.on) img{opacity:.8;}
+  .ai-sel-k{position:absolute;top:6px;right:6px;width:30px;height:30px;border-radius:50%;background:rgba(255,255,255,.85);border:2px solid #fff;color:transparent;font-weight:900;font-size:17px;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 4px rgba(0,0,0,.3);}
+  .ai-sel-t.on{border-color:var(--ai-line);}
+  .ai-sel-t.on .ai-sel-k{background:var(--ai-line);color:#fff;}
+  #aiSelGo:disabled{opacity:.4;}
   #sheet{top:0;bottom:0;max-height:none;border-radius:0;border-top:none;transform:translateY(-100%);}
   body.noting #sheet{top:var(--note-h);}
   #sheet.open{transform:none;}
@@ -850,6 +859,17 @@ html[data-theme="koza"]{
 <input type="file" id="importBackupInput" class="hidden-file" accept=".json,.txt,application/json,text/plain">
 <input type="file" id="importExcelInput" class="hidden-file" accept=".xlsx,.xls,.csv">
 
+<div class="sheet-backdrop" id="aiSelBackdrop"></div>
+<div class="sheet" id="aiSelSheet">
+  <button class="sheet-close" id="closeXaiSel" aria-label="Zatvori"><span class="ic-emoji">&times;</span><svg class="ic-svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  <h2>🤖 Šta da AI pročita?</h2>
+  <div class="sub">Dodirni slike na kojima se vidi <b>guma</b> (bočna strana). Upisuje samo u prazna polja.</div>
+  <div class="ai-sel-g" id="aiSelGrid"></div>
+  <div class="sheet-actions">
+    <button class="btn ghost" id="aiSelCancel">Otkaži</button>
+    <button class="btn primary" id="aiSelGo" disabled>Pročitaj</button>
+  </div>
+</div>
 <div class="sheet-backdrop" id="confirmBackdrop"></div>
 <div class="sheet" id="confirmSheet">
   <button class="sheet-close" id="closeXconfirm" aria-label="Zatvori"><span class="ic-emoji">&times;</span><svg class="ic-svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
@@ -1867,7 +1887,7 @@ function renderPics(){
 function addPics(arr){
   if(!arr || !arr.length) return;
   const before = formPics.length; formStrel = strelOf({strelice:formStrel}, before).concat(arr.map(()=>null)); formPics = formPics.concat(arr); picIdx = before;
-  renderPics(); urSched('g', 30); aiCitaj(arr);
+  renderPics(); urSched('g', 30);   /* v22: AI više ne čita sam — 🤖 AI → izbor slika (kao hotel Zakazivanja v76) */
 }
 /* fotografije: cele slike, umanjene na 1600 px po dužoj strani, JPEG 0,85 */
 const PIC_MAX = 1600, PIC_Q = 0.85;
@@ -2213,20 +2233,44 @@ function makeStrip(box, o){
    koja se upravo ne kucaju; upisano se označi zeleno dok se ne promeni. Tip: 3PMSF → Zimska, samo M+S → M+S, jasno bez zimskih
    oznaka → Letnja; nejasno → tip se ne menja. Tip se menja samo kod nove gume dok ga Zoran nije sam izabrao.
    Šara, količina i cena se NE čitaju (dubina šare se sa slike ne može pouzdano izmeriti). */
-const LS_AI = 'stanjeGuma_ai', LS_APIKEY = 'stanjeGuma_apiKey';
+const LS_APIKEY = 'stanjeGuma_apiKey';
 function getApiKey(){ try{ return localStorage.getItem(LS_APIKEY) || ''; }catch(e){ return ''; } }
-function aiOn(){ try{ return localStorage.getItem(LS_AI) !== '0'; }catch(e){ return true; } }
+/* v22 (Zoran 2.12.: „AI za čitanje slika kao u hotelu za gume“ = Zakazivanje v76): AI više NE čita sam posle Slikaj/Galerija.
+   🤖 AI → Zoran označi slike na kojima je guma → „Pročitaj“. Jedna slika → čita odmah, bez biranja. Prekidač stanjeGuma_ai ukinut. */
+try{ localStorage.removeItem('stanjeGuma_ai'); }catch(e){}
 function renderAiBtn(){
   const w = document.getElementById('aiBtnWrap'); if(!w) return;
-  const on = aiOn(), busy = aiRun > 0;
-  w.innerHTML = '<button type="button" class="ai-btn'+(on?' on':'')+(busy?' busy':'')+'" id="aiBtn" onclick="aiToggle()" aria-label="AI čita slike">'+(busy?'⏳':'🤖')+'<span>'+(on?'AI':'AI isklj.')+'</span></button>';
+  const busy = aiRun > 0;
+  w.innerHTML = '<button type="button" class="ai-btn on'+(busy?' busy':'')+'" id="aiBtn" onclick="aiIzbor()" aria-label="AI pročita izabrane slike">'+(busy?'⏳':'🤖')+'<span>AI</span></button>';
 }
-function aiToggle(){
-  const on = !aiOn(); try{ localStorage.setItem(LS_AI, on ? '1' : '0'); }catch(e){}
-  renderAiBtn();
-  showToast(on ? (getApiKey() ? 'AI čita slike: UKLJUČENO — podaci sa gume se upisuju sami u prazna polja.' : 'AI čita slike: UKLJUČENO, ali nije unet Gemini API ključ (Podešavanja → Gemini API ključ).')
-               : 'AI čita slike: ISKLJUČENO — slike se samo čuvaju.', 5000);
+let aiSel = new Set();
+function aiIzbor(){
+  if(aiRun > 0){ showToast('AI još čita — sačekaj.'); return; }
+  if(!getApiKey()){ showToast('Nije unet Gemini API ključ — upiši ga u Podešavanjima (Gemini API ključ).', 6000); return; }
+  if(!formPics.length){ showToast('Nema slika — prvo Slikaj ili Galerija.'); return; }
+  if(formPics.length === 1){ showToast('AI čita sliku…'); aiCitaj(formPics.slice()); return; }
+  aiSel = new Set();
+  document.getElementById('aiSelGrid').innerHTML = formPics.map((u,i)=>'<button type="button" class="ai-sel-t" data-i="'+i+'" onclick="aiSelTap('+i+')"><img src="'+u+'" draggable="false" alt=""><span class="ai-sel-k">✓</span></button>').join('');
+  aiSelBtnSet();
+  updatePopTop();
+  aiSelBackdrop.classList.add('open');
+  requestAnimationFrame(()=> aiSelSheet.classList.add('open'));
+  pushOverlay(closeAiSel);
 }
+function closeAiSel(){ aiSelSheet.classList.remove('open'); aiSelBackdrop.classList.remove('open'); }
+function aiSelBtnSet(){ const g = document.getElementById('aiSelGo'), n = aiSel.size; g.disabled = !n; g.textContent = n ? 'Pročitaj ('+n+')' : 'Pročitaj'; }
+function aiSelTap(i){
+  if(aiSel.has(i)) aiSel.delete(i); else aiSel.add(i);
+  const t = document.querySelector('#aiSelGrid .ai-sel-t[data-i="'+i+'"]'); if(t) t.classList.toggle('on', aiSel.has(i));
+  aiSelBtnSet();
+}
+function aiSelGo(){
+  const arr = [...aiSel].sort((a,b)=>a-b).map(i=>formPics[i]).filter(Boolean);
+  closeOverlay(closeAiSel);
+  if(arr.length){ showToast('AI čita '+arr.length+' '+(arr.length===1?'sliku':'slike')+'…'); aiCitaj(arr); }
+}
+document.getElementById('aiSelGo').addEventListener('click', aiSelGo);
+['aiSelCancel','closeXaiSel','aiSelBackdrop'].forEach(id=> document.getElementById(id).addEventListener('click', ()=>closeOverlay(closeAiSel)));
 const AI_GUMA_SCHEMA = { type:'object', properties:{
   dimenzija:{type:'string'}, proizvodjac:{type:'string'}, model:{type:'string'},
   oznaka_3pmsf:{type:'boolean'}, oznaka_ms:{type:'boolean'}, sezona:{type:'string', enum:['zimska','letnja','celogodisnja','nepoznato']}, dot:{type:'string'} },
@@ -2255,12 +2299,12 @@ function aiPutText(k, v){
   el.value = v; aiMark(k); urSched('g', 30); return true;
 }
 async function aiCitaj(arr){
-  if(!aiOn() || !arr || !arr.length) return;
+  if(!arr || !arr.length) return;
   if(!getApiKey()){ showToast('Nije unet Gemini API ključ — AI ne čita slike (Podešavanja → Gemini API ključ).', 6000); return; }
   const tok = aiFormToken; aiRun++; renderAiBtn();
   const upisano = []; let nejasanTip = false, greska = '';
   try{
-    for(const pic of arr.slice(0, 4)){
+    for(const pic of arr.slice(0, 8)){
       const parts = await picParts([pic], 1600, 0.88);
       let r;
       try{ r = await geminiStructuredRequest(AI_GUMA_SYS, parts, AI_GUMA_SCHEMA, 2048, 30000); }
@@ -3017,7 +3061,7 @@ let settingsCloseFn = null;   // nivo 1: ekran sa pločicama
 let settingsSubFn = null;     // nivo 2: otvoren pod-ekran
 const SETTINGS_BACK_SVG = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>';
 const NUM_ATTR = 'inputmode="numeric" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"';
-const APP_VERSION = 21;
+const APP_VERSION = 22;
 function daniRec(n){ return (n%10===1 && n%100!==11) ? 'dan' : 'dana'; }
 function settingsTile(icon, title, sub, onclick, extraClass){
   return '<button type="button" class="set-tile'+(extraClass?' '+extraClass:'')+'" onclick="'+onclick+'">'+
