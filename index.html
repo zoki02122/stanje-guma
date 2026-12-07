@@ -239,7 +239,7 @@
   /* v18 (Zoran 24.11.): jednoredna polja kao textarea — Chrome na Androidu iznad tastature ne crta traku 🔑💳📍 (Zoranova proba u Napomeni);
      izgledaju i rade kao polja za unos: jedan red, bez novog reda (Enter = gotovo), brojčana samo cifre */
   textarea.one-line,.field textarea.one-line{resize:none;min-height:0;overflow:hidden;white-space:pre;line-height:1.25;display:block;box-sizing:border-box;height:auto;}
-  /* MODUL gboard-backspace v2: osenčeno polje (stari tekst kao placeholder) */
+  /* MODUL gboard-backspace v3: osenčeno polje (stari tekst kao placeholder) */
   input.pre-sel, textarea.pre-sel{ background:color-mix(in srgb, var(--focus-line) 22%, var(--surface-2)) !important; }
   input.pre-sel::placeholder, textarea.pre-sel::placeholder{ color:var(--text); opacity:1; }
   .field input:focus,.field select:focus,.field textarea:focus{outline:none;border-color:var(--focus-line);}
@@ -1568,8 +1568,9 @@ function autoAdvance(el, next, maxLen){
   });
 }
 
-/* MODUL gboard-backspace v2 */
-/* Polje se pri ulasku isprazni, stari tekst ostaje kao osenčen placeholder (fieldOriginal); dok tastatura radi kod NE menja value. */
+/* MODUL gboard-backspace v3 */
+/* v3 (Apoteka v56): polje za ključ (type=password) pokazuje tačkice umesto starog teksta.
+   Polje se pri ulasku isprazni, stari tekst ostaje kao osenčen placeholder (fieldOriginal); dok tastatura radi kod NE menja value. */
 const fieldOriginal = new WeakMap();
 const pristineArmed = new WeakSet();
 function snapshotField(el){ fieldOriginal.set(el, el.value); }
@@ -1577,7 +1578,7 @@ function armField(el){
   const orig = el.value;
   fieldOriginal.set(el, orig);
   if(el.dataset.ph == null) el.dataset.ph = el.getAttribute('placeholder') || '';
-  el.setAttribute('placeholder', orig);
+  el.setAttribute('placeholder', el.type === 'password' ? '\u2022'.repeat(Math.min(orig.length, 24)) : orig);   /* v3: ključ se ne otkriva */
   el.value = '';
   pristineArmed.add(el); el.classList.add('pre-sel');
 }
@@ -3236,7 +3237,7 @@ let settingsCloseFn = null;   // nivo 1: ekran sa pločicama
 let settingsSubFn = null;     // nivo 2: otvoren pod-ekran
 const SETTINGS_BACK_SVG = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>';
 const NUM_ATTR = 'inputmode="numeric" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"';
-const APP_VERSION = 23;
+const APP_VERSION = 24;
 function daniRec(n){ return (n%10===1 && n%100!==11) ? 'dan' : 'dana'; }
 function settingsTile(icon, title, sub, onclick, extraClass){
   return '<button type="button" class="set-tile'+(extraClass?' '+extraClass:'')+'" onclick="'+onclick+'">'+
@@ -3334,6 +3335,7 @@ function openSettingsSub(key){
   } else return;
   setSettingsView(title, body);
   if(key === 'backup'){ refreshBackupDirRow(); wireBackupInterval(); }
+  if(key === 'apikey') wireBackspace(document.getElementById('sApiKey'), null);   /* v24: ključ kao ostala polja (tačkice) */
   settingsSubFn = () => { settingsSubFn = null; renderSettingsTiles(); };
   pushOverlay(settingsSubFn);
 }
