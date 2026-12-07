@@ -447,6 +447,17 @@
   .set-tile.danger{margin-top:24px;}
   .set-tile.danger .tile-title{color:var(--red);}
   .set-body .settings-hint{margin-top:0;}
+/* MODUL ai-dnevnik v1 (CSS) — boje: --text, --muted, --red; .settings-card kao .settings-section bez unutrašnje margine */
+  .set-body .settings-card{background:var(--surface-2);border:1px solid var(--line);border-radius:12px;overflow:hidden;margin-bottom:6px;}
+  .ai-set-lbl{ font-size:12px; color:var(--muted); margin:18px 4px 8px; text-transform:lowercase; }
+  .ai-use-row{ display:flex; justify-content:space-between; gap:10px; padding:12px 14px; border-bottom:1px solid var(--line); font-size:13px; color:var(--text); }
+  .ai-use-row:last-child{ border-bottom:none; }
+  .ai-use-row span{ color:var(--muted); flex:none; }
+  .ai-use-row b{ font-weight:600; text-align:right; overflow-wrap:anywhere; }
+  .ai-last{ padding:10px 14px; border-bottom:1px solid var(--line); font-size:12.5px; line-height:1.45; color:var(--text); }
+  .ai-last.ai-fail, .ai-last .ai-fail-tx{ color:var(--red); }
+  .ai-last:last-child{ border-bottom:none; }
+  .ai-last small{ display:block; color:var(--muted); }
   .set-body .file-btn + .settings-hint{margin-top:-2px;}
   /* lista tema */
   .theme-opt{display:flex;align-items:center;gap:14px;width:100%;padding:12px;margin:0 0 10px;background:var(--surface);border:1.5px solid var(--line);border-radius:16px;cursor:pointer;text-align:left;font-family:inherit;color:var(--text);box-sizing:border-box;}
@@ -2491,7 +2502,7 @@ async function aiCitaj(arr){
     for(const pic of arr.slice(0, 8)){
       const parts = await picParts([pic], 1600, 0.88);
       let r;
-      try{ r = await geminiStructuredRequest(AI_GUMA_SYS, parts, AI_GUMA_SCHEMA, 2048, 30000); }
+      try{ r = await geminiStructuredRequest(AI_GUMA_SYS, parts, AI_GUMA_SCHEMA, 2048, 30000, 'AI čita gumu sa slike'); }
       catch(err){ greska = (err && err.message) || String(err); logError('AI čitanje gume', greska); continue; }
       if(tok !== aiFormToken || !sheet.classList.contains('open')) return;
       const dim = String(r.dimenzija||'').trim(), br = [r.proizvodjac, r.model].map(x=>String(x||'').trim()).filter(Boolean).join(' ');
@@ -2664,9 +2675,97 @@ function geminiFetch(models, body, timeoutMs, think, log, opts){
     start(false);
   });
 }
+/* MODUL ai-dnevnik v1 — izvor: Arhiva v174 (preko sm/moduli). v25 (Zoran 7.12.: „da znamo koliki je trošak ako pređemo na plaćenu verziju“).
+   Ovde: ključ stanjeGuma_aiUsage (NE ide u bekap), modeli = GEMINI_MODEL + GEMINI_MODEL_BACKUP, upis u geminiStructuredRequest. */
+const AIDN_KEY = 'stanjeGuma_aiUsage';
+/* Cene po 1M tokena (USD), plaćeni nivo — zvanično: aistudio.google.com/docs/pricing (provereno 7.12.2026.). */
+const AIDN_MODELS = [
+  {id:'gemini-3.5-flash-lite', name:'Gemini 3.5 Flash-Lite', prices:[{to:'', inp:0.30, out:2.50}]},
+  {id:'gemini-3.6-flash', name:'Gemini 3.6 Flash', think:'low', prices:[{to:'2026-12-31', inp:0.75, out:3.75}, {to:'', inp:1.50, out:7.50}]}
+];
+const AIDN_THINK = Object.fromEntries(AIDN_MODELS.filter(m=>m.think).map(m=>[m.id, m.think]));
+function aidnEsc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function aidnYmd(){ const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+function aidnInt(n){ try{ return Number(n || 0).toLocaleString('sr-Latn-RS'); }catch(e){ return String(n || 0); } }
+function aidnUsd(v){
+  v = Number(v) || 0;
+  const d = v === 0 ? 0 : (v < 0.01 ? 4 : (v < 1 ? 3 : 2));
+  let s; try{ s = v.toLocaleString('sr-Latn-RS', {minimumFractionDigits:d, maximumFractionDigits:d}); }catch(e){ s = v.toFixed(d); }
+  return s + ' $';
+}
+function aidnSec(ms){ return (Math.round((ms || 0) / 100) / 10).toFixed(1).replace('.', ',') + ' s'; }
+function aidnModel(id){ return AIDN_MODELS.find(m=>m.id === id) || null; }
+function aidnCost(id, inp, out){
+  const m = aidnModel(id); if(!m) return 0;
+  const d = aidnYmd(), p = m.prices.find(x=>!x.to || d <= x.to);
+  return (inp * p.inp + out * p.out) / 1e6;
+}
+function aidnLoad(){
+  const empty = ()=>({n:0, inp:0, out:0, usd:0});
+  try{
+    const o = JSON.parse(localStorage.getItem(AIDN_KEY) || 'null');
+    if(o && typeof o === 'object') return {months:o.months || {}, total:o.total || empty(), last:Array.isArray(o.last) ? o.last : []};
+  }catch(e){}
+  return {months:{}, total:empty(), last:[]};
+}
+function aidnSave(u){ try{ localStorage.setItem(AIDN_KEY, JSON.stringify(u)); }catch(e){} }
+function aidnAtt(log){ return (log || []).map(a=>[a.st, a.ms]).slice(-12); }
+/* e: {name, model, usage: usageMetadata iz odgovora, ms, log, parts} */
+function aiDnevnikAdd(e){
+  const um = e.usage || {};
+  const inp = um.promptTokenCount || 0, out = (um.candidatesTokenCount || 0) + (um.thoughtsTokenCount || 0);
+  const usd = aidnCost(e.model, inp, out);
+  const u = aidnLoad(), mk = aidnYmd().slice(0, 7);
+  const add = o=>{ o = o || {}; o.n = (o.n || 0) + 1; o.inp = (o.inp || 0) + inp; o.out = (o.out || 0) + out; o.usd = (o.usd || 0) + usd; return o; };
+  u.months[mk] = add(u.months[mk]); u.total = add(u.total);
+  Object.keys(u.months).sort().slice(0, -12).forEach(k=>{ delete u.months[k]; });
+  u.last.unshift({ts:Date.now(), model:e.model || '', name:String(e.name || '').slice(0, 80), inp, out, usd,
+    tm:{ai:e.ms || 0, tries:(e.log || []).length || 1, parts:e.parts || 1, att:aidnAtt(e.log)}});
+  u.last = u.last.slice(0, 10);
+  aidnSave(u);
+}
+/* neuspela obrada: vidi se crveno, ne ulazi u trošak */
+function aiDnevnikFail(e){
+  const u = aidnLoad(), log = e.log || [];
+  u.last.unshift({ts:Date.now(), model:(log[log.length - 1] || {}).m || e.model || '', name:String(e.name || '').slice(0, 80),
+    fail:String(e.err || '').slice(0, 200), tm:{att:aidnAtt(log)}});
+  u.last = u.last.slice(0, 10);
+  aidnSave(u);
+}
+function aidnAttText(att){
+  return 'pokušaji: ' + att.map(([st, ms])=>st === 'T' ? 'bez odgovora ' + aidnSec(ms) : (st >= 200 && st < 300) ? 'uspeh ' + aidnSec(ms) : st + ' posle ' + aidnSec(ms)).join(' · ');
+}
+function aiDnevnikHtml(){
+  const u = aidnLoad(), cm = u.months[aidnYmd().slice(0, 7)] || {n:0, inp:0, out:0, usd:0};
+  const row = o=>aidnInt(o.n || 0) + ' obrada · ' + aidnInt((o.inp || 0) + (o.out || 0)) + ' tokena · ≈ ' + aidnUsd(o.usd || 0);
+  const when = ts=>{ const d = new Date(ts || 0); return d.getDate() + '.' + (d.getMonth() + 1) + '. ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
+  const mname = id=>{ const m = aidnModel(id); return m ? m.name : (id || ''); };
+  return '<div class="ai-set-lbl">trošak</div><div class="settings-card">' +
+    '<div class="ai-use-row"><span>ovaj mesec</span><b>' + aidnEsc(row(cm)) + '</b></div>' +
+    '<div class="ai-use-row"><span>ukupno</span><b>' + aidnEsc(row(u.total)) + '</b></div></div>' +
+    '<div class="ai-set-lbl">poslednje obrade</div><div class="settings-card">' +
+    (u.last.length ? u.last.map(x=>{
+      const att = x.tm && x.tm.att && x.tm.att.length ? '<small>' + aidnEsc(aidnAttText(x.tm.att)) + '</small>' : '';
+      if(x.fail != null) return '<div class="ai-last ai-fail">✗ ' + aidnEsc(x.name) + '<small>' + aidnEsc(when(x.ts) + ' · ' + mname(x.model)) + '</small>' +
+        '<small class="ai-fail-tx">' + aidnEsc(x.fail) + '</small>' + att + '</div>';
+      const tm = x.tm || {};
+      return '<div class="ai-last">' + aidnEsc(x.name) + '<small>' + aidnEsc(when(x.ts) + ' · ' + mname(x.model)) + '</small>' +
+        '<small>' + aidnEsc(aidnInt(x.inp) + ' ulaz · ' + aidnInt(x.out) + ' izlaz · ≈ ' + aidnUsd(x.usd)) + '</small>' +
+        '<small>' + aidnEsc('vreme: Google ' + aidnSec(tm.ai) + (tm.parts > 1 ? ' · delova: ' + tm.parts : '') + ' · pokušaja: ' + (tm.tries || 1)) + '</small>' + att + '</div>';
+    }).join('') : '<div class="ai-use-row"><span>još nema obrada.</span></div>') + '</div>' +
+    '<div class="settings-hint">na besplatnom nivou obrada ništa ne košta. iznos pokazuje koliko bi koštalo na plaćenom nivou, po Google-ovim cenama (izlaz uključuje i „razmišljanje“ modela).</div>';
+}
 const GEMINI_MODEL = 'gemini-3.5-flash-lite';          // kao Zakazivanje v66 (hotel: AI čita gumu)
 const GEMINI_MODEL_BACKUP = 'gemini-3.6-flash';
-async function geminiStructuredRequest(sys, parts, schema, maxOutputTokens, timeoutMs){
+async function geminiStructuredRequest(sys, parts, schema, maxOutputTokens, timeoutMs, name){
+  const log = [], t0 = Date.now(); name = name || 'AI čitanje gume';
+  try{
+    const o = await geminiStructuredCall(sys, parts, schema, maxOutputTokens, timeoutMs, log);
+    aiDnevnikAdd({name, model:o.model, usage:o.usage, ms:Date.now() - t0, log});
+    return o.result;
+  }catch(e){ aiDnevnikFail({name, err:(e && e.message) || String(e), log}); throw e; }
+}
+async function geminiStructuredCall(sys, parts, schema, maxOutputTokens, timeoutMs, log){
   /* kao Zakazivanje v58: limit važi za razmišljanje + odgovor zajedno, rezervni model razmišlja „low“ */
   maxOutputTokens = Math.max(maxOutputTokens || 0, 2048);
   const attempts = [
@@ -2680,7 +2779,7 @@ async function geminiStructuredRequest(sys, parts, schema, maxOutputTokens, time
       systemInstruction: { parts: [{ text: sys }] },
       contents: [{ role:'user', parts: parts }],
       generationConfig: attempts[i].gc
-    }, timeoutMs, { [GEMINI_MODEL_BACKUP]: 'low' });
+    }, timeoutMs, { [GEMINI_MODEL_BACKUP]: 'low' }, log);
     if(resp.ok) break;
     const errBody = await resp.text().catch(()=> '');
     if(resp.status===400 && !/API key/i.test(errBody) && i < attempts.length-1) continue;
@@ -2693,7 +2792,7 @@ async function geminiStructuredRequest(sys, parts, schema, maxOutputTokens, time
   let result;
   try{ result = JSON.parse(raw); }catch(e){ throw new Error('Ne mogu da protumačim AI odgovor.'); }
   if(Array.isArray(result)) result = result[0] || {};
-  return result || {};
+  return { result: result || {}, model: resp.geminiModel || GEMINI_MODEL, usage: data.usageMetadata };
 }
 
 // ---------- SALE MODAL ----------
@@ -3244,7 +3343,7 @@ let settingsCloseFn = null;   // nivo 1: ekran sa pločicama
 let settingsSubFn = null;     // nivo 2: otvoren pod-ekran
 const SETTINGS_BACK_SVG = '<svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>';
 const NUM_ATTR = 'inputmode="numeric" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"';
-const APP_VERSION = 24;
+const APP_VERSION = 25;
 function daniRec(n){ return (n%10===1 && n%100!==11) ? 'dan' : 'dana'; }
 function settingsTile(icon, title, sub, onclick, extraClass){
   return '<button type="button" class="set-tile'+(extraClass?' '+extraClass:'')+'" onclick="'+onclick+'">'+
@@ -3331,7 +3430,8 @@ function openSettingsSub(key){
     body = '<div class="field"><label for="sApiKey">Google Gemini API ključ</label>'+
       '<input id="sApiKey" type="password" enterkeyhint="done" onkeydown="if(event.key===\'Enter\'){ event.preventDefault(); saveApiKeySetting(); }" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" value="'+escapeHtml(getApiKey())+'"></div>'+
       '<button type="button" class="btn primary wide" onclick="saveApiKeySetting()">Sačuvaj</button>'+
-      '<div class="settings-hint">Potreban je da AI pročita gumu sa slike. Ključ se čuva samo na ovom telefonu i ne ide u bekap. Isti ključ kao u Zakazivanju ili Kućnoj apoteci: kopiraj ga odande (Podešavanja) i nalepi ovde.</div>';
+      '<div class="settings-hint">Potreban je da AI pročita gumu sa slike. Ključ se čuva samo na ovom telefonu i ne ide u bekap. Isti ključ kao u Zakazivanju ili Kućnoj apoteci: kopiraj ga odande (Podešavanja) i nalepi ovde.</div>'+
+      aiDnevnikHtml();
   } else if(key === 'errlog'){
     title = 'Dnevnik grešaka';
     body = errLogBodyHtml();
