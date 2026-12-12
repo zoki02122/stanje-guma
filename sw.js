@@ -1,28 +1,80 @@
-const CACHE_NAME = 'stanje-guma-v25';
-const ASSETS = ['./', './index.html', './manifest.json', './icon-192.png', './icon-512.png'];
+/* Service worker — v26 (Zoran 12.12., gotova aplikacija): SAČUVANA KOPIJA PRVO, kao Zakazivanje v107.
+   - Otvaranje sa ikone: odmah sačuvana kopija (bez čekanja mreže), a nova verzija se u pozadini preuzme
+     i vidi se od SLEDEĆEG otvaranja.
+   - Link sa ?v=N (posle objave): uvek prvo mreža → odmah najnovija verzija (i ona postaje sačuvana kopija).
+   - Nema sačuvane kopije → mreža; nema mreže → sačuvana kopija.
+   Nova verzija sw.js (novi CACHE_NAME) pri instalaciji uzima sveže fajlove mimo HTTP keša (cache:'reload'). */
+const CACHE_NAME = 'stanje-guma-v26';
+const FILES_TO_CACHE = [
+  './',
+  './index.html',
+  './manifest.json',
+  './icon-192.png',
+  './icon-512.png',
+  './apple-touch-icon.png',
+  './favicon-32.png'
+];
+const STRANA = './index.html';   // jedna sačuvana kopija aplikacije, bez obzira na adresu kojom je otvorena
 
-self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS)));
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME)
+      .then((cache) => cache.addAll(FILES_TO_CACHE.map((u) => new Request(u, { cache: 'reload' }))))
+      .catch(() => {})
+  );
   self.skipWaiting();
 });
 
-self.addEventListener('activate', (e) => {
-  e.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE_NAME).map((k) => caches.delete(k))))
+/* zoki02122.github.io deli Cache Storage sa drugim aplikacijama (tabla, Cenovnik):
+   briše se SAMO stari keš ove aplikacije, nikad tuđi */
+self.addEventListener('activate', (event) => {
+  event.waitUntil(
+    caches.keys().then((keys) =>
+      Promise.all(keys.filter((k) => k.startsWith('stanje-guma-') && k !== CACHE_NAME).map((k) => caches.delete(k)))
+    )
   );
   self.clients.claim();
 });
 
-// Network-first: always try to fetch the latest version first. Only fall back
-// to the cached copy if there's no internet connection (true offline use).
-self.addEventListener('fetch', (e) => {
-  e.respondWith(
-    fetch(e.request)
-      .then((response) => {
-        const copy = response.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(e.request, copy));
-        return response;
+/* sa mreže (mimo HTTP keša); dobar odgovor se čuva pod ključem `kljuc` */
+function saMreze(req, kljuc) {
+  return fetch(req, { cache: 'no-store' }).then((resp) => {
+    if (resp && resp.ok) {
+      const copy = resp.clone();
+      return caches.open(CACHE_NAME).then((cache) => cache.put(kljuc, copy)).catch(() => {}).then(() => resp);
+    }
+    return resp;
+  });
+}
+
+self.addEventListener('fetch', (event) => {
+  const req = event.request;
+  // samo GET zahtevi ka samoj aplikaciji; sve ostalo (npr. Gemini API) ide direktno, bez service workera
+  if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin !== self.location.origin) return;
+
+  if (req.mode === 'navigate') {
+    if (url.searchParams.has('v')) {
+      // link posle objave: mreža prvo
+      event.respondWith(saMreze(req, STRANA).catch(() => caches.match(STRANA).then((c) => c || Response.error())));
+      return;
+    }
+    // ikona: sačuvana kopija odmah, osvežavanje u pozadini
+    event.respondWith(
+      caches.match(STRANA).then((cached) => {
+        if (cached) {
+          event.waitUntil(saMreze(new Request(STRANA), STRANA).catch(() => {}));
+          return cached;
+        }
+        return saMreze(req, STRANA);
       })
-      .catch(() => caches.match(e.request))
+    );
+    return;
+  }
+
+  // ostali fajlovi aplikacije (ikonice, manifest): sačuvana kopija, inače mreža
+  event.respondWith(
+    caches.match(req, { ignoreSearch: true }).then((cached) => cached || saMreze(req, req))
   );
 });
